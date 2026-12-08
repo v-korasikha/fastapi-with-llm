@@ -29,16 +29,8 @@
       color: white;
       padding: 18px max(24px, calc((100% - 1040px) / 2));
     }
-    header a {
-      color: #d7f3ff;
-      text-decoration: none;
-      font-weight: 700;
-    }
-    main {
-      max-width: 860px;
-      margin: 48px auto;
-      padding: 0 24px;
-    }
+    header a { color: #d7f3ff; text-decoration: none; font-weight: 700; }
+    main { max-width: 860px; margin: 48px auto; padding: 0 24px; }
     article {
       background: var(--paper);
       border: 1px solid var(--line);
@@ -53,31 +45,11 @@
       font-size: .78rem;
       font-weight: 750;
     }
-    h1 {
-      margin: 8px 0 12px;
-      font-size: clamp(2rem, 5vw, 3.2rem);
-      line-height: 1.12;
-      letter-spacing: -.04em;
-    }
-    h2 {
-      margin-top: 40px;
-      line-height: 1.25;
-    }
-    .lead {
-      color: #526174;
-      font-size: 1.15rem;
-    }
-    .meta {
-      color: var(--muted);
-      font-size: .92rem;
-      margin: 18px 0 32px;
-    }
-    .callout {
-      padding: 16px 18px;
-      border-left: 4px solid var(--accent);
-      background: #effaff;
-      border-radius: 6px;
-    }
+    h1 { margin: 8px 0 12px; font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.12; letter-spacing: -.04em; }
+    h2 { margin-top: 40px; line-height: 1.25; }
+    .lead { color: #526174; font-size: 1.15rem; }
+    .meta { color: var(--muted); font-size: .92rem; margin: 18px 0 32px; }
+    .callout { padding: 16px 18px; border-left: 4px solid var(--accent); background: #effaff; border-radius: 6px; }
     pre {
       overflow-x: auto;
       padding: 22px;
@@ -87,36 +59,11 @@
       font: 13px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       tab-size: 4;
     }
-    code:not(pre code) {
-      background: #eef2f7;
-      border-radius: 4px;
-      padding: .12em .35em;
-    }
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      margin-top: 28px;
-    }
-    .button {
-      display: inline-block;
-      padding: 10px 16px;
-      border-radius: 8px;
-      background: var(--accent);
-      color: white;
-      text-decoration: none;
-      font-weight: 650;
-    }
-    .button.secondary {
-      background: #e8eef4;
-      color: var(--ink);
-    }
-    footer {
-      text-align: center;
-      padding: 0 20px 36px;
-      color: var(--muted);
-      font-size: .9rem;
-    }
+    code:not(pre code) { background: #eef2f7; border-radius: 4px; padding: .12em .35em; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+    .button { display: inline-block; padding: 10px 16px; border-radius: 8px; background: var(--accent); color: white; text-decoration: none; font-weight: 650; }
+    .button.secondary { background: #e8eef4; color: var(--ink); }
+    footer { text-align: center; padding: 0 20px 36px; color: var(--muted); font-size: .9rem; }
     @media (max-width: 600px) {
       main { margin: 20px auto; padding: 0 12px; }
       article { padding: 24px 18px; }
@@ -135,9 +82,7 @@
       </p>
       <p class="meta">
         Project walkthrough ·
-        <a href="https://github.com/v-korasikha/fastapi-with-llm">
-          v-korasikha/fastapi-with-llm
-        </a>
+        <a href="https://github.com/v-korasikha/fastapi-with-llm">v-korasikha/fastapi-with-llm</a>
       </p>
 
       <p>
@@ -163,10 +108,10 @@
       </ul>
 
       <h2>The complete <code>app.py</code></h2>
-      <pre><code>import json
-# ==================================================
-# Imports and logging configuration
-# ==================================================
+      <p>The code below matches the application and uses clear, numbered section comments.</p>
+      <pre><code># ─────────────────────────────────────────────────────────────
+# 1. Imports
+# ─────────────────────────────────────────────────────────────
 import json
 import logging
 import os
@@ -179,24 +124,22 @@ from fastapi.responses import StreamingResponse
 from openai import AsyncOpenAI, OpenAIError
 from pydantic import BaseModel, Field, field_validator
 
-# ==================================================
-# Application logging setup
-# ==================================================
+# ─────────────────────────────────────────────────────────────
+# 2. Logging and application setup
+# ─────────────────────────────────────────────────────────────
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
 logger = logging.getLogger(__name__)
 
-# ==================================================
-# Model configuration and FastAPI application
-# ==================================================
 MODEL = "gpt-4.1-mini"
+
 app = FastAPI(title="ChatGPT API Service")
 
-# ==================================================
-# Request logging middleware
-# ==================================================
+# ─────────────────────────────────────────────────────────────
+# 3. Request logging middleware
+# ─────────────────────────────────────────────────────────────
 @app.middleware("http")
 async def log_requests(request: Request, call_next):
     start_time = time.perf_counter()
@@ -215,7 +158,7 @@ async def log_requests(request: Request, call_next):
 
     duration_ms = (time.perf_counter() - start_time) * 1000
     logger.info(
-        "%s %s -> %s in %.2fms",
+        "%s %s -&gt; %s in %.2fms",
         request.method,
         request.url.path,
         response.status_code,
@@ -223,30 +166,28 @@ async def log_requests(request: Request, call_next):
     )
     return response
 
-# ==================================================
-# Chat request validation
-# ==================================================
+# ─────────────────────────────────────────────────────────────
+# 4. Request and response models
+# ─────────────────────────────────────────────────────────────
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=10_000)
 
     @field_validator("message")
     @classmethod
-    def message_must_not_be_blank(cls, message: str) -> str:
+    def message_must_not_be_blank(cls, message: str) -&gt; str:
         message = message.strip()
         if not message:
             raise ValueError("message must not be blank")
         return message
 
-# ==================================================
-# Chat response format
-# ==================================================
+
 class ChatResponse(BaseModel):
     response: str
 
-# ==================================================
-# OpenAI client dependency
-# ==================================================
-async def get_openai_client() -> AsyncIterator[AsyncOpenAI]:
+# ─────────────────────────────────────────────────────────────
+# 5. OpenAI client dependency
+# ─────────────────────────────────────────────────────────────
+async def get_openai_client() -&gt; AsyncIterator[AsyncOpenAI]:
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
         logger.error("OPENAI_API_KEY is not configured.")
@@ -261,14 +202,14 @@ async def get_openai_client() -> AsyncIterator[AsyncOpenAI]:
     finally:
         await client.close()
 
-# ==================================================
-# Standard JSON chat endpoint
-# ==================================================
+# ─────────────────────────────────────────────────────────────
+# 6. Standard chat endpoint
+# ─────────────────────────────────────────────────────────────
 @app.post("/chat", response_model=ChatResponse)
 async def chat(
     request: ChatRequest,
     client: Annotated[AsyncOpenAI, Depends(get_openai_client)],
-) -> ChatResponse:
+) -&gt; ChatResponse:
     try:
         result = await client.responses.create(
             model=MODEL,
@@ -283,14 +224,14 @@ async def chat(
 
     return ChatResponse(response=result.output_text)
 
-# ==================================================
-# Streaming chat endpoint
-# ==================================================
+# ─────────────────────────────────────────────────────────────
+# 7. Streaming chat endpoint
+# ─────────────────────────────────────────────────────────────
 @app.post("/chat/stream")
 async def chat_stream(
     request: ChatRequest,
     client: Annotated[AsyncOpenAI, Depends(get_openai_client)],
-) -> StreamingResponse:
+) -&gt; StreamingResponse:
     try:
         stream = await client.responses.create(
             model=MODEL,
@@ -304,24 +245,37 @@ async def chat_stream(
             detail="The upstream AI provider request failed.",
         ) from error
 
-    # ==================================================
-    # Stream event conversion
-    # ==================================================
-    async def stream_response() -> AsyncIterator[str]:
+    async def stream_response() -&gt; AsyncIterator[str]:
         try:
             async with stream:
                 async for event in stream:
                     if event.type == "response.output_text.delta":
-                        yield f"data: {json.dumps(event.delta)}\n\n"
+                        yield f"data: {json.dumps(event.delta)}\\n\\n"
                     elif event.type in ("response.failed", "response.incomplete"):
                         logger.error("OpenAI streaming response did not complete.")
                         yield (
-                            "event: error\n"
-                            'data: {"detail":"The upstream AI provider request failed."}\n\n'
+                            "event: error\\n"
+                            'data: {"detail":"The upstream AI provider request failed."}\\n\\n'
                         )
                         return
-        except OpenAIError as error:*
-</code></pre>
+        except OpenAIError as error:
+            logger.exception(
+                "OpenAI response stream failed (%s).",
+                type(error).__name__,
+            )
+            yield (
+                "event: error\\n"
+                'data: {"detail":"The upstream AI provider request failed."}\\n\\n'
+            )
+            return
+
+        yield "data: [DONE]\\n\\n"
+
+    return StreamingResponse(
+        stream_response(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )</code></pre>
 
       <h2>Run it locally</h2>
       <p>Install dependencies, set the API key, and start the server:</p>
@@ -334,8 +288,7 @@ uvicorn app:app --reload</code></pre>
 
       <p>
         The API is available at <code>http://127.0.0.1:8000</code>;
-        interactive documentation is at
-        <code>http://127.0.0.1:8000/docs</code>.
+        interactive documentation is at <code>http://127.0.0.1:8000/docs</code>.
       </p>
 
       <h2>Try the JSON endpoint</h2>
@@ -349,13 +302,8 @@ uvicorn app:app --reload</code></pre>
       </p>
 
       <div class="actions">
-        <a class="button" href="https://github.com/v-korasikha/fastapi-with-llm">
-          View the GitHub repository
-        </a>
-        <a class="button secondary"
-           href="https://github.com/v-korasikha/fastapi-with-llm/blob/main/app.py">
-          Open app.py
-        </a>
+        <a class="button" href="https://github.com/v-korasikha/fastapi-with-llm">View the GitHub repository</a>
+        <a class="button secondary" href="https://github.com/v-korasikha/fastapi-with-llm/blob/main/app.py">Open app.py</a>
       </div>
     </article>
   </main>
