@@ -1,3 +1,6 @@
+# ─────────────────────────────────────────────────────────────
+# 1. Imports
+# ─────────────────────────────────────────────────────────────
 import json
 import logging
 import os
@@ -10,6 +13,9 @@ from fastapi.responses import StreamingResponse
 from openai import AsyncOpenAI, OpenAIError
 from pydantic import BaseModel, Field, field_validator
 
+# ─────────────────────────────────────────────────────────────
+# 2. Logging and application setup
+# ─────────────────────────────────────────────────────────────
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -20,7 +26,9 @@ MODEL = "gpt-4.1-mini"
 
 app = FastAPI(title="ChatGPT API Service")
 
-
+# ─────────────────────────────────────────────────────────────
+# 3. Request logging middleware
+# ─────────────────────────────────────────────────────────────
 @app.middleware("http")
 async def log_requests(request: Request, call_next):
     start_time = time.perf_counter()
@@ -47,7 +55,9 @@ async def log_requests(request: Request, call_next):
     )
     return response
 
-
+# ─────────────────────────────────────────────────────────────
+# 4. Request and response models
+# ─────────────────────────────────────────────────────────────
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=10_000)
 
@@ -63,7 +73,9 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     response: str
 
-
+# ─────────────────────────────────────────────────────────────
+# 5. OpenAI client dependency
+# ─────────────────────────────────────────────────────────────
 async def get_openai_client() -> AsyncIterator[AsyncOpenAI]:
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
@@ -79,7 +91,9 @@ async def get_openai_client() -> AsyncIterator[AsyncOpenAI]:
     finally:
         await client.close()
 
-
+# ─────────────────────────────────────────────────────────────
+# 6. Standard chat endpoint
+# ─────────────────────────────────────────────────────────────
 @app.post("/chat", response_model=ChatResponse)
 async def chat(
     request: ChatRequest,
@@ -99,7 +113,9 @@ async def chat(
 
     return ChatResponse(response=result.output_text)
 
-
+# ─────────────────────────────────────────────────────────────
+# 7. Streaming chat endpoint
+# ─────────────────────────────────────────────────────────────
 @app.post("/chat/stream")
 async def chat_stream(
     request: ChatRequest,
