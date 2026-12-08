@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="A walkthrough of a FastAPI chat API powered by OpenAI.">
-  <title>Building a FastAPI LLM API</title>
+  <title>A Streaming Chat API with FastAPI and OpenAI</title>
   <style>
     :root {
       color-scheme: light;
@@ -164,6 +164,10 @@
 
       <h2>The complete <code>app.py</code></h2>
       <pre><code>import json
+# ==================================================
+# Imports and logging configuration
+# ==================================================
+import json
 import logging
 import os
 import time
@@ -175,17 +179,24 @@ from fastapi.responses import StreamingResponse
 from openai import AsyncOpenAI, OpenAIError
 from pydantic import BaseModel, Field, field_validator
 
+# ==================================================
+# Application logging setup
+# ==================================================
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
 logger = logging.getLogger(__name__)
 
+# ==================================================
+# Model configuration and FastAPI application
+# ==================================================
 MODEL = "gpt-4.1-mini"
-
 app = FastAPI(title="ChatGPT API Service")
 
-
+# ==================================================
+# Request logging middleware
+# ==================================================
 @app.middleware("http")
 async def log_requests(request: Request, call_next):
     start_time = time.perf_counter()
@@ -204,7 +215,7 @@ async def log_requests(request: Request, call_next):
 
     duration_ms = (time.perf_counter() - start_time) * 1000
     logger.info(
-        "%s %s -&gt; %s in %.2fms",
+        "%s %s -> %s in %.2fms",
         request.method,
         request.url.path,
         response.status_code,
@@ -212,24 +223,30 @@ async def log_requests(request: Request, call_next):
     )
     return response
 
-
+# ==================================================
+# Chat request validation
+# ==================================================
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=10_000)
 
     @field_validator("message")
     @classmethod
-    def message_must_not_be_blank(cls, message: str) -&gt; str:
+    def message_must_not_be_blank(cls, message: str) -> str:
         message = message.strip()
         if not message:
             raise ValueError("message must not be blank")
         return message
 
-
+# ==================================================
+# Chat response format
+# ==================================================
 class ChatResponse(BaseModel):
     response: str
 
-
-async def get_openai_client() -&gt; AsyncIterator[AsyncOpenAI]:
+# ==================================================
+# OpenAI client dependency
+# ==================================================
+async def get_openai_client() -> AsyncIterator[AsyncOpenAI]:
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
         logger.error("OPENAI_API_KEY is not configured.")
@@ -244,12 +261,14 @@ async def get_openai_client() -&gt; AsyncIterator[AsyncOpenAI]:
     finally:
         await client.close()
 
-
+# ==================================================
+# Standard JSON chat endpoint
+# ==================================================
 @app.post("/chat", response_model=ChatResponse)
 async def chat(
     request: ChatRequest,
     client: Annotated[AsyncOpenAI, Depends(get_openai_client)],
-) -&gt; ChatResponse:
+) -> ChatResponse:
     try:
         result = await client.responses.create(
             model=MODEL,
@@ -264,12 +283,14 @@ async def chat(
 
     return ChatResponse(response=result.output_text)
 
-
+# ==================================================
+# Streaming chat endpoint
+# ==================================================
 @app.post("/chat/stream")
 async def chat_stream(
     request: ChatRequest,
     client: Annotated[AsyncOpenAI, Depends(get_openai_client)],
-) -&gt; StreamingResponse:
+) -> StreamingResponse:
     try:
         stream = await client.responses.create(
             model=MODEL,
@@ -283,40 +304,24 @@ async def chat_stream(
             detail="The upstream AI provider request failed.",
         ) from error
 
-    async def stream_response() -&gt; AsyncIterator[str]:
+    # ==================================================
+    # Stream event conversion
+    # ==================================================
+    async def stream_response() -> AsyncIterator[str]:
         try:
             async with stream:
                 async for event in stream:
                     if event.type == "response.output_text.delta":
                         yield f"data: {json.dumps(event.delta)}\n\n"
-                    elif event.type in (
-                        "response.failed",
-                        "response.incomplete",
-                    ):
+                    elif event.type in ("response.failed", "response.incomplete"):
                         logger.error("OpenAI streaming response did not complete.")
                         yield (
                             "event: error\n"
                             'data: {"detail":"The upstream AI provider request failed."}\n\n'
                         )
                         return
-        except OpenAIError as error:
-            logger.exception(
-                "OpenAI response stream failed (%s).",
-                type(error).__name__,
-            )
-            yield (
-                "event: error\n"
-                'data: {"detail":"The upstream AI provider request failed."}\n\n'
-            )
-            return
-
-        yield "data: [DONE]\n\n"
-
-    return StreamingResponse(
-        stream_response(),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-    )</code></pre>
+        except OpenAIError as error:*
+</code></pre>
 
       <h2>Run it locally</h2>
       <p>Install dependencies, set the API key, and start the server:</p>
