@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A walkthrough of a FastAPI chat API powered by OpenAI.">
+  <title>Building a FastAPI LLM API</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #202b3c;
+      --muted: #64748b;
+      --paper: #fff;
+      --canvas: #f3f6fa;
+      --line: #e2e8f0;
+      --accent: #176b87;
+      --code: #111827;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font: 16px/1.7 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    a { color: var(--accent); }
+    header {
+      background: #102a43;
+      color: white;
+      padding: 18px max(24px, calc((100% - 1040px) / 2));
+    }
+    header a {
+      color: #d7f3ff;
+      text-decoration: none;
+      font-weight: 700;
+    }
+    main {
+      max-width: 860px;
+      margin: 48px auto;
+      padding: 0 24px;
+    }
+    article {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: clamp(24px, 5vw, 56px);
+      box-shadow: 0 12px 36px #172b4d0b;
+    }
+    .eyebrow {
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: .12em;
+      font-size: .78rem;
+      font-weight: 750;
+    }
+    h1 {
+      margin: 8px 0 12px;
+      font-size: clamp(2rem, 5vw, 3.2rem);
+      line-height: 1.12;
+      letter-spacing: -.04em;
+    }
+    h2 {
+      margin-top: 40px;
+      line-height: 1.25;
+    }
+    .lead {
+      color: #526174;
+      font-size: 1.15rem;
+    }
+    .meta {
+      color: var(--muted);
+      font-size: .92rem;
+      margin: 18px 0 32px;
+    }
+    .callout {
+      padding: 16px 18px;
+      border-left: 4px solid var(--accent);
+      background: #effaff;
+      border-radius: 6px;
+    }
+    pre {
+      overflow-x: auto;
+      padding: 22px;
+      background: var(--code);
+      color: #e5edf7;
+      border-radius: 10px;
+      font: 13px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      tab-size: 4;
+    }
+    code:not(pre code) {
+      background: #eef2f7;
+      border-radius: 4px;
+      padding: .12em .35em;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 28px;
+    }
+    .button {
+      display: inline-block;
+      padding: 10px 16px;
+      border-radius: 8px;
+      background: var(--accent);
+      color: white;
+      text-decoration: none;
+      font-weight: 650;
+    }
+    .button.secondary {
+      background: #e8eef4;
+      color: var(--ink);
+    }
+    footer {
+      text-align: center;
+      padding: 0 20px 36px;
+      color: var(--muted);
+      font-size: .9rem;
+    }
+    @media (max-width: 600px) {
+      main { margin: 20px auto; padding: 0 12px; }
+      article { padding: 24px 18px; }
+    }
+  </style>
+</head>
+<body>
+  <header><a href="./">FastAPI with LLM</a></header>
+  <main>
+    <article>
+      <div class="eyebrow">Python · FastAPI · OpenAI</div>
+      <h1>Building a FastAPI LLM API</h1>
+      <p class="lead">
+        A small, practical chat service with a regular JSON endpoint and
+        streaming endpoint powered by server-sent events.
+      </p>
+      <p class="meta">
+        Project walkthrough ·
+        <a href="https://github.com/v-korasikha/fastapi-with-llm">
+          v-korasikha/fastapi-with-llm
+        </a>
+      </p>
+
+      <p>
+        This project wraps an LLM call in a lightweight FastAPI service.
+        A client sends a message to <code>POST /chat</code> and receives
+        a JSON response. For incremental output, <code>POST /chat/stream</code>
+        streams text as it is generated.
+      </p>
+
+      <div class="callout">
+        <strong>Before running it:</strong> configure
+        <code>OPENAI_API_KEY</code> in the server environment. Keep API keys
+        private—never put them in browser code or commit them to a public repository.
+      </div>
+
+      <h2>What the application does</h2>
+      <ul>
+        <li>Validates incoming messages and rejects blank text or prompts longer than 10,000 characters.</li>
+        <li>Creates and closes an asynchronous OpenAI client through a FastAPI dependency.</li>
+        <li>Returns a single JSON response from <code>/chat</code>.</li>
+        <li>Streams text deltas from <code>/chat/stream</code> using server-sent events.</li>
+        <li>Logs request duration and translates upstream provider errors into safe API errors.</li>
+      </ul>
+
+      <h2>The complete <code>app.py</code></h2>
+      <pre><code>import json
+import logging
+import os
+import time
+from collections.abc import AsyncIterator
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import StreamingResponse
+from openai import AsyncOpenAI, OpenAIError
+from pydantic import BaseModel, Field, field_validator
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
+logger = logging.getLogger(__name__)
+
+MODEL = "gpt-4.1-mini"
+
+app = FastAPI(title="ChatGPT API Service")
+
+
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    start_time = time.perf_counter()
+
+    try:
+        response = await call_next(request)
+    except Exception:
+        duration_ms = (time.perf_counter() - start_time) * 1000
+        logger.exception(
+            "%s %s failed after %.2fms",
+            request.method,
+            request.url.path,
+            duration_ms,
+        )
+        raise
+
+    duration_ms = (time.perf_counter() - start_time) * 1000
+    logger.info(
+        "%s %s -&gt; %s in %.2fms",
+        request.method,
+        request.url.path,
+        response.status_code,
+        duration_ms,
+    )
+    return response
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=10_000)
+
+    @field_validator("message")
+    @classmethod
+    def message_must_not_be_blank(cls, message: str) -&gt; str:
+        message = message.strip()
+        if not message:
+            raise ValueError("message must not be blank")
+        return message
+
+
+class ChatResponse(BaseModel):
+    response: str
+
+
+async def get_openai_client() -&gt; AsyncIterator[AsyncOpenAI]:
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        logger.error("OPENAI_API_KEY is not configured.")
+        raise HTTPException(
+            status_code=503,
+            detail="The service is not configured with an OPENAI_API_KEY.",
+        )
+
+    client = AsyncOpenAI(api_key=api_key)
+    try:
+        yield client
+    finally:
+        await client.close()
+
+
+@app.post("/chat", response_model=ChatResponse)
+async def chat(
+    request: ChatRequest,
+    client: Annotated[AsyncOpenAI, Depends(get_openai_client)],
+) -&gt; ChatResponse:
+    try:
+        result = await client.responses.create(
+            model=MODEL,
+            input=request.message,
+        )
+    except OpenAIError as error:
+        logger.exception("OpenAI API request failed (%s).", type(error).__name__)
+        raise HTTPException(
+            status_code=502,
+            detail="The upstream AI provider request failed.",
+        ) from error
+
+    return ChatResponse(response=result.output_text)
+
+
+@app.post("/chat/stream")
+async def chat_stream(
+    request: ChatRequest,
+    client: Annotated[AsyncOpenAI, Depends(get_openai_client)],
+) -&gt; StreamingResponse:
+    try:
+        stream = await client.responses.create(
+            model=MODEL,
+            input=request.message,
+            stream=True,
+        )
+    except OpenAIError as error:
+        logger.exception("OpenAI API request failed (%s).", type(error).__name__)
+        raise HTTPException(
+            status_code=502,
+            detail="The upstream AI provider request failed.",
+        ) from error
+
+    async def stream_response() -&gt; AsyncIterator[str]:
+        try:
+            async with stream:
+                async for event in stream:
+                    if event.type == "response.output_text.delta":
+                        yield f"data: {json.dumps(event.delta)}\n\n"
+                    elif event.type in (
+                        "response.failed",
+                        "response.incomplete",
+                    ):
+                        logger.error("OpenAI streaming response did not complete.")
+                        yield (
+                            "event: error\n"
+                            'data: {"detail":"The upstream AI provider request failed."}\n\n'
+                        )
+                        return
+        except OpenAIError as error:
+            logger.exception(
+                "OpenAI response stream failed (%s).",
+                type(error).__name__,
+            )
+            yield (
+                "event: error\n"
+                'data: {"detail":"The upstream AI provider request failed."}\n\n'
+            )
+            return
+
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(
+        stream_response(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )</code></pre>
+
+      <h2>Run it locally</h2>
+      <p>Install dependencies, set the API key, and start the server:</p>
+      <pre><code>pip install -r requirements.txt
+
+# PowerShell
+$env:OPENAI_API_KEY = "your-api-key"
+
+uvicorn app:app --reload</code></pre>
+
+      <p>
+        The API is available at <code>http://127.0.0.1:8000</code>;
+        interactive documentation is at
+        <code>http://127.0.0.1:8000/docs</code>.
+      </p>
+
+      <h2>Try the JSON endpoint</h2>
+      <pre><code>curl -X POST http://127.0.0.1:8000/chat \
+  -H "Content-Type: application/json" \
+  -d '{"message":"Explain what an API is."}'</code></pre>
+
+      <p>
+        For production, use HTTPS, store provider credentials in a secret manager,
+        and add authentication and rate limiting.
+      </p>
+
+      <div class="actions">
+        <a class="button" href="https://github.com/v-korasikha/fastapi-with-llm">
+          View the GitHub repository
+        </a>
+        <a class="button secondary"
+           href="https://github.com/v-korasikha/fastapi-with-llm/blob/main/app.py">
+          Open app.py
+        </a>
+      </div>
+    </article>
+  </main>
+  <footer>
+    Built with FastAPI · This page documents the project; the API runs separately.
+  </footer>
+</body>
+</html>
